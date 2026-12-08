@@ -65,6 +65,7 @@ In order to display departure boards for specific stops, you need to find their 
 				],
 				minutesAfter: 160,
 				updateInterval: 60000, // 1 min
+				departureTime: "predicted",
 				showIcons: true,
 				showWheelchairIcon: false,
 				showAirConditionedIcon: false
@@ -79,6 +80,7 @@ Option|Description
 `stops`| Array of stop objects (see below)
 `minutesAfter`| How many minutes ahead departures should be fetched (default: `160`)
 `updateInterval`| How often to refresh departures in milliseconds (default: `60000`, minimum: `30000`)
+`departureTime`| Which time the clock column shows: `"predicted"` - expected departure with the delay already included, or `"scheduled"` - timetable time. See [How to read the board](#how-to-read-the-board) (default: `"predicted"`)
 `showIcons`| Show a transport type icon next to each stop name (default: `true`)
 `showWheelchairIcon`| Show a wheelchair icon after the destination of accessible trips (default: `false`)
 `showAirConditionedIcon`| Show a snowflake icon after the destination of air-conditioned trips (default: `false`)
@@ -93,6 +95,19 @@ Option|Description
 `maxDepartures`| Maximum number of departures to display for this stop. Set it to `0` to hide the stop without removing it from the config (default: `5`)
 
 > **Note:** Canceled trips and vehicles currently standing at the stop are not displayed.
+
+## How to read the board
+
+Each row shows the line, destination, departure time, countdown and, for delayed trips, a red `+X` with the delay in whole minutes.
+
+The countdown is always the real expected time until departure, with the delay included. Under 30 seconds it shows `<1`. The `departureTime` option only changes the clock column. For a tram scheduled at 21:49 that runs 1 minute late:
+
+`departureTime`|Row|Meaning
+------|------|------
+`"predicted"` (default)|`21:50  2 min  +1`|Expected to leave at 21:50. The delay is already included in the time - `+1` only tells you the trip is late, do not add it again
+`"scheduled"`|`21:49  2 min  +1`|Timetable says 21:49, the trip is 1 minute late, so it leaves around 21:50
+
+Trips without live vehicle tracking show the timetable time in both modes and no delay.
 
 ## Styling
 

@@ -8,6 +8,11 @@
 // Floor for updateInterval - a typo like 60 (meant as seconds) would otherwise poll hundreds of times a second
 const MIN_UPDATE_INTERVAL = 30000
 const DEFAULT_MAX_DEPARTURES = 5
+// Local redraw between polls - keeps countdowns moving and drops departed rows without touching the API
+const RENDER_INTERVAL = 20000
+// A stop falls back to an error once its data is this many update intervals old or this many polls went unanswered
+const STALE_AFTER_INTERVALS = 3
+const DEPARTURE_TIME_MODES = ["predicted", "scheduled"]
 // Pinned to Prague - a mirror running in UTC (e.g. Docker) would otherwise shift every departure time
 const TIME_FORMAT = new Intl.DateTimeFormat("cs-CZ", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Prague" })
 
@@ -23,6 +28,7 @@ Module.register("MMM-PID", {
     ],
     minutesAfter: 160,
     updateInterval: 60000, // 1 minute
+    departureTime: "predicted",
     showIcons: true,
     showWheelchairIcon: false,
     showAirConditionedIcon: false,
@@ -31,9 +37,12 @@ Module.register("MMM-PID", {
   start: function () {
     this.departures = {}
     this.errors = {}
+    this.fetchedAt = {}
+    this.unanswered = {}
     this.authError = null
     this.lastFetch = 0
     this.config.updateInterval = this.sanitizedUpdateInterval()
+    this.config.departureTime = this.sanitizedDepartureTime()
     if (!this.config.apiKey || this.config.apiKey === "YOUR_GOLEMIO_API_KEY") {
       this.configError = "NO_API_KEY"
       return
@@ -59,6 +68,15 @@ Module.register("MMM-PID", {
       return MIN_UPDATE_INTERVAL
     }
     return interval
+  },
+
+  sanitizedDepartureTime: function () {
+    const mode = String(this.config.departureTime ?? "").trim().toLowerCase()
+    if (!DEPARTURE_TIME_MODES.includes(mode)) {
+      Log.warn(`${this.name}: departureTime must be one of ${DEPARTURE_TIME_MODES.join(", ")}, falling back to ${this.defaults.departureTime}`)
+      return this.defaults.departureTime
+    }
+    return mode
   },
 
   // Poll-ready copies of the configured stops - getDom() runs often, so normalize once here
@@ -91,11 +109,16 @@ Module.register("MMM-PID", {
       this.getDepartures()
       this.scheduleUpdates()
     }, delay ?? this.config.updateInterval)
+    if (!this.renderTimer) {
+      this.renderTimer = setInterval(() => this.updateDom(), RENDER_INTERVAL)
+    }
   },
 
   stopUpdates: function () {
     clearTimeout(this.updateTimer)
     this.updateTimer = null
+    clearInterval(this.renderTimer)
+    this.renderTimer = null
   },
 
   suspend: function () {
@@ -115,6 +138,8 @@ Module.register("MMM-PID", {
     } else {
       this.scheduleUpdates(this.config.updateInterval - age)
     }
+    // Countdowns froze while the module was hidden
+    this.updateDom()
   },
 
   getStyles: function () {
@@ -130,11 +155,14 @@ Module.register("MMM-PID", {
 
   getDepartures: function () {
     this.lastFetch = Date.now()
-    this.config.stops.forEach((stop) => {
+    // Stops sharing an aswIds also share the response - one request per interval is enough
+    new Set(this.config.stops.map(stop => stop.aswIds)).forEach((aswIds) => {
+      // Reset by any reply - keeps growing only while the helper stays silent
+      this.unanswered[aswIds] = (this.unanswered[aswIds] ?? 0) + 1
       this.sendSocketNotification("GET_DEPARTURES", {
         identifier: this.identifier,
         apiKey: this.config.apiKey,
-        aswIds: stop.aswIds,
+        aswIds: aswIds,
         minutesAfter: this.config.minutesAfter,
       })
     })
@@ -147,11 +175,16 @@ Module.register("MMM-PID", {
       return
     }
 
+    if (notification === "DEPARTURES_DATA" || notification === "FETCH_ERROR") {
+      this.unanswered[payload.aswIds] = 0
+    }
+
     if (notification === "DEPARTURES_DATA") {
       const board = this.sanitizeBoard(payload.data)
       if (board) {
         delete this.errors[payload.aswIds]
         this.departures[payload.aswIds] = board
+        this.fetchedAt[payload.aswIds] = Date.now()
       } else {
         this.errors[payload.aswIds] = this.translate("BAD_RESPONSE")
       }
@@ -224,6 +257,14 @@ Module.register("MMM-PID", {
       return wrapper
     }
 
+    // No reply at all (helper down, socket lost) - unlike a failed fetch nothing ever reports it
+    const silent = stop => this.unanswered[stop.aswIds] > STALE_AFTER_INTERVALS
+    if (this.config.stops.every(silent)) {
+      wrapper.textContent = this.translate("NO_RESPONSE")
+      wrapper.className = "dimmed light small"
+      return wrapper
+    }
+
     if (Object.keys(this.departures).length === 0 && Object.keys(this.errors).length === 0) {
       wrapper.textContent = this.translate("LOADING")
       wrapper.className = "dimmed light small"
@@ -231,9 +272,21 @@ Module.register("MMM-PID", {
     }
 
     let somethingRendered = false
+    const now = Date.now()
+    const staleBefore = now - STALE_AFTER_INTERVALS * this.config.updateInterval
 
     this.config.stops.forEach((stop) => {
-      if (this.errors[stop.aswIds]) {
+      if (silent(stop)) {
+        const silentDiv = document.createElement("div")
+        silentDiv.className = "dimmed light small"
+        silentDiv.textContent = this.translate("NO_RESPONSE")
+        wrapper.appendChild(silentDiv)
+        somethingRendered = true
+        return
+      }
+
+      // Timestamps are absolute, so the last good board outlives a transient failure
+      if (this.errors[stop.aswIds] && !(this.fetchedAt[stop.aswIds] > staleBefore)) {
         const errorDiv = document.createElement("div")
         errorDiv.className = "dimmed light small"
         errorDiv.textContent = this.errors[stop.aswIds]
@@ -250,6 +303,9 @@ Module.register("MMM-PID", {
         if (routes.length > 0) {
           filteredDepartures = filteredDepartures.filter(dep => routes.includes(String(dep.route.short_name).toUpperCase()))
         }
+
+        // Already gone - the API drops these on the next poll, do the same between polls
+        filteredDepartures = filteredDepartures.filter(dep => !(Date.parse(dep.departure_timestamp.predicted || dep.departure_timestamp.scheduled) < now))
 
         filteredDepartures = filteredDepartures.slice(0, stop.maxDepartures)
 
@@ -315,20 +371,23 @@ Module.register("MMM-PID", {
     }
     row.appendChild(destinationCell)
 
-    // Time and countdown share one timestamp, otherwise a delayed row would contradict itself
+    // Countdown always follows the prediction - only the clock column switches to the timetable
     const timestamp = departure.departure_timestamp
     const departsAt = new Date(timestamp.predicted || timestamp.scheduled)
+    const shownAt = this.config.departureTime === "scheduled" ? new Date(timestamp.scheduled || timestamp.predicted) : departsAt
 
     const timeCell = document.createElement("div")
     timeCell.className = "pid-time"
-    timeCell.textContent = Number.isNaN(departsAt.getTime()) ? "" : TIME_FORMAT.format(departsAt)
+    timeCell.textContent = Number.isNaN(shownAt.getTime()) ? "" : TIME_FORMAT.format(shownAt)
     row.appendChild(timeCell)
 
     const minutesCell = document.createElement("div")
     minutesCell.className = "pid-minutes"
     const minutesValue = document.createElement("span")
     minutesValue.className = "pid-minutes-value"
-    minutesValue.textContent = Number.isNaN(departsAt.getTime()) ? timestamp.minutes : Math.max(0, Math.round((departsAt.getTime() - Date.now()) / 60000))
+    // Same rounding as the API's own minutes field, which reports "<1" under 30 seconds
+    const minutesLeft = Math.round((departsAt.getTime() - Date.now()) / 60000)
+    minutesValue.textContent = Number.isNaN(minutesLeft) ? timestamp.minutes : minutesLeft < 1 ? "<1" : minutesLeft
     minutesCell.appendChild(minutesValue)
     const minutesUnit = document.createElement("span")
     minutesUnit.className = "pid-minutes-unit"
