@@ -6,6 +6,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-08
+
 ### Added
 
 - New `departureTime` option. The default `"predicted"` keeps the current behaviour (departure time with the delay already included), `"scheduled"` shows the timetable time instead, so the red `+X` reads as an addition to it. The countdown always includes the delay.
@@ -38,6 +40,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - CSS classes changed (`.pid-departures-table`, `.departs-in-text` and `.pid-departure-time` were removed). If you restyled the module in `custom.css`, update your selectors. The configuration is unchanged.
 
-[Unreleased]: https://github.com/lucasbotka/MMM-PID/compare/v1.0.1...HEAD
+[Unreleased]: https://github.com/lucasbotka/MMM-PID/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/lucasbotka/MMM-PID/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/lucasbotka/MMM-PID/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/lucasbotka/MMM-PID/releases/tag/v1.0.0
