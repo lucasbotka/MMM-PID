@@ -6,6 +6,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- README: how to keep the API key out of the browser with a `SECRET_` variable (MagicMirror 2.38.0 or newer).
+
+### Changed
+
+- The board now has a fixed width, so the modules around it no longer move when destinations change. The README shows how to bring back the old behaviour in `custom.css`.
+- Messages (loading, errors, no departures) keep the width of the board and line up with its left edge. A long error used to stretch the whole region across the mirror.
+- A stop with `maxDepartures: 0` no longer sends API requests and no longer shows its errors.
+- README: the weather forecast sticking to the left is a bug in MagicMirror 2.38.0, the workaround can be removed after updating.
+
+### Fixed
+
+- An API key containing a line break is no longer printed on the mirror and in the log. The board says the key contains invalid characters and stops polling.
+- A crafted request from another device can no longer make the module send back an API key stored in a `SECRET_` variable.
+- Mirrors set to a language other than Czech or English now get the English texts instead of the Czech ones.
+- `minutesAfter` above the API maximum of 4320 is lowered to it instead of ending with "HTTP 400". Values that are not a number fall back to the default.
+- An `updateInterval` above about 24 days no longer makes the module poll nonstop.
+- A delay of 100+ minutes no longer sticks out past the edge of the board.
+
 ## [1.1.0] - 2026-12-08
 
 ### Added

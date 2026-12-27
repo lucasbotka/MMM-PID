@@ -1,12 +1,19 @@
 const NodeHelper = require("node_helper")
 
+// MagicMirror expands **SECRET_x** anywhere in a payload - an API key is always longer than this, real values never are
+const MAX_FIELD_LENGTH = 64
+
 module.exports = NodeHelper.create({
   start: function () {
     console.log("Starting node helper for: " + this.name)
   },
 
   socketNotificationReceived: function (notification, payload) {
-    if (notification === "GET_DEPARTURES") {
+    if (notification === "GET_DEPARTURES" && payload) {
+      // These fields are echoed to every client or logged, so a crafted request could read the key back
+      if ([payload.identifier, payload.aswIds, payload.minutesAfter].some(field => String(field).length > MAX_FIELD_LENGTH)) {
+        return
+      }
       this.getData(payload)
     }
   },
@@ -27,10 +34,17 @@ module.exports = NodeHelper.create({
     url.search = params.toString()
 
     try {
+      let headers
+      try {
+        headers = new Headers({ "x-access-token": API_KEY })
+      } catch {
+        // The original error quotes the key, which must not reach the log or the mirror
+        const error = new Error("API key contains invalid characters")
+        error.invalidKey = true
+        throw error
+      }
       const response = await fetch(url, {
-        headers: {
-          "x-access-token": API_KEY,
-        },
+        headers,
         signal: AbortSignal.timeout(15000),
       })
 
@@ -59,7 +73,7 @@ module.exports = NodeHelper.create({
       this.sendSocketNotification("DEPARTURES_DATA", { identifier: config.identifier, aswIds: config.aswIds, data: data })
     } catch (error) {
       console.error(`Error fetching data for ${config.aswIds}: `, error)
-      this.sendSocketNotification("FETCH_ERROR", { identifier: config.identifier, aswIds: config.aswIds, error: error.message, status: error.status })
+      this.sendSocketNotification("FETCH_ERROR", { identifier: config.identifier, aswIds: config.aswIds, error: error.message, status: error.status, invalidKey: error.invalidKey })
     }
   },
 })

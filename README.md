@@ -27,6 +27,8 @@ cd ~/MagicMirror/modules/MMM-PID
 git pull
 ```
 
+Then restart MagicMirror.
+
 ## Configuration
 
 *MMM-PID* uses the Golemio [API](https://api.golemio.cz/docs/openapi/). You can obtain your key for free [here](https://api.golemio.cz/api-keys/auth/sign-in).
@@ -78,7 +80,7 @@ Option|Description
 ------|-----------
 `apiKey`| Your Golemio API [key](https://api.golemio.cz/api-keys/auth/sign-in)
 `stops`| Array of stop objects (see below)
-`minutesAfter`| How many minutes ahead departures should be fetched (default: `160`)
+`minutesAfter`| How many minutes ahead departures should be fetched (default: `160`, maximum: `4320`, i.e. 3 days)
 `updateInterval`| How often to refresh departures in milliseconds (default: `60000`, minimum: `30000`)
 `departureTime`| Which time the clock column shows: `"predicted"` - expected departure with the delay already included, or `"scheduled"` - timetable time. See [How to read the board](#how-to-read-the-board) (default: `"predicted"`)
 `showIcons`| Show a transport type icon next to each stop name (default: `true`)
@@ -92,9 +94,27 @@ Option|Description
 `aswIds`| Stop ID from the PID stop list. Required - entries without it are skipped
 `customName`| Replace the stop name coming from the API with your own text. Omit it to keep the API name (default)
 `allowed_routes`| Only show these line numbers. Empty array means all lines. Eg. `[ '375', '367' ]`. On large interchanges use an `aswIds` with the platform number (`897/101`, not `897`) - the API caps a response at 100 departures, so a whole-node query can run out before a less frequent line shows up
-`maxDepartures`| Maximum number of departures to display for this stop. Set it to `0` to hide the stop without removing it from the config (default: `5`)
+`maxDepartures`| Maximum number of departures to display for this stop. Set it to `0` to hide the stop without removing it from the config - no requests are sent for it either (default: `5`)
 
 > **Note:** Canceled trips and vehicles currently standing at the stop are not displayed.
+
+The module comes with Czech and English texts and follows the `language` set in your MagicMirror config. Any other language gets the English ones, except for the loading message, which MagicMirror translates itself.
+
+### Keeping the API key out of the browser
+
+MagicMirror sends `config.js` to every browser that opens the mirror, including the keys in it. With MagicMirror 2.38.0 or newer you can leave yours out. Put it into a `config/config.env` file in your MagicMirror folder:
+
+```bash
+SECRET_GOLEMIO=your_key
+```
+
+and refer to it in `config/config.js`. The name has to start with `SECRET_`:
+
+```js
+apiKey: "${SECRET_GOLEMIO}",
+```
+
+Older MagicMirror versions do not hide the key this way by default, and it does not work with `cors: "allowAll"`. It keeps the key out of the browser, but it is no protection against someone on your network deliberately looking for it - limit who can open the mirror with `ipWhitelist`.
 
 ## How to read the board
 
@@ -121,7 +141,15 @@ Add these to `config/custom.css` in your MagicMirror folder.
 }
 ```
 
-**Module above MMM-PID looks indented.** In a right region, MagicMirror makes all modules as wide as the widest one. Modules whose content doesn't follow the region's alignment (for example the weather forecast) then stick to the left edge. Align them to the right:
+**Board width.** The board keeps a fixed width so the modules around it don't move when destinations change. To make it only as wide as its content:
+
+```css
+.pid-departures::before {
+  content: none;
+}
+```
+
+**Weather forecast sticks to the left (MagicMirror 2.38.0 only).** In a right region, the forecast doesn't line up with the other modules. This is a bug in MagicMirror 2.38.0, already fixed in its development version. Until you update, add the following. You can remove it afterwards:
 
 ```css
 .region.right .weather .weather-forecast,
@@ -129,10 +157,6 @@ Add these to `config/custom.css` in your MagicMirror folder.
   margin-left: auto;
 }
 ```
-
-
-
-
 
 ## Developer commands
 

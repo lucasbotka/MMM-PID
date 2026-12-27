@@ -3,12 +3,21 @@
     display: flex;
     flex-direction: column;
     gap: calc(12em / 15);
-    /* Only as wide as needed so the board doesn't stretch the whole region */
     width: fit-content;
     max-width: calc(360em / 15);
     font-size: calc(var(--font-size-small, 1rem) * 0.85);
     line-height: 1.5;
     text-align: left;
+}
+
+/* Invisible strut - keeps the board at full width so changing destinations never resize the whole region.
+   Not a plain width: that would ignore max-width overrides in custom.css and overflow narrow screens */
+.pid-departures::before {
+    content: "";
+    display: block;
+    width: min(calc(360em / 15), calc(100vw - var(--gap-body-left, 60px) - var(--gap-body-right, 60px)));
+    max-width: 100%;
+    margin-bottom: calc(-12em / 15);
 }
 
 /* Follow the region's alignment when another module is wider */
@@ -47,7 +56,7 @@
 /* line · destination · time · countdown · delay */
 .pid-departure {
     display: grid;
-    grid-template-columns: calc(32em / 15) 1fr auto auto calc(24em / 15);
+    grid-template-columns: calc(32em / 15) 1fr auto auto calc(27em / 15);
     align-items: center;
     gap: calc(8em / 15);
     padding: calc(5em / 15) 0;
