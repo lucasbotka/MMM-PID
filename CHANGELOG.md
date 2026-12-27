@@ -6,6 +6,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-28
+
 ### Added
 
 - README: how to keep the API key out of the browser with a `SECRET_` variable (MagicMirror 2.38.0 or newer).
@@ -60,7 +62,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - CSS classes changed (`.pid-departures-table`, `.departs-in-text` and `.pid-departure-time` were removed). If you restyled the module in `custom.css`, update your selectors. The configuration is unchanged.
 
-[Unreleased]: https://github.com/lucasbotka/MMM-PID/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/lucasbotka/MMM-PID/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/lucasbotka/MMM-PID/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/lucasbotka/MMM-PID/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/lucasbotka/MMM-PID/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/lucasbotka/MMM-PID/releases/tag/v1.0.0
