@@ -7,6 +7,10 @@
 
 // Floor for updateInterval - a typo like 60 (meant as seconds) would otherwise poll hundreds of times a second
 const MIN_UPDATE_INTERVAL = 30000
+// Browser timers hold a signed 32-bit delay - anything above it fires immediately and would poll nonstop
+const MAX_UPDATE_INTERVAL = 2 ** 31 - 1
+// API cap (3 days), higher values are rejected with HTTP 400
+const MAX_MINUTES_AFTER = 4320
 const DEFAULT_MAX_DEPARTURES = 5
 // Local redraw between polls - keeps countdowns moving and drops departed rows without touching the API
 const RENDER_INTERVAL = 20000
@@ -43,6 +47,7 @@ Module.register("MMM-PID", {
     this.lastFetch = 0
     this.config.updateInterval = this.sanitizedUpdateInterval()
     this.config.departureTime = this.sanitizedDepartureTime()
+    this.config.minutesAfter = this.sanitizedMinutesAfter()
     if (!this.config.apiKey || this.config.apiKey === "YOUR_GOLEMIO_API_KEY") {
       this.configError = "NO_API_KEY"
       return
@@ -52,7 +57,12 @@ Module.register("MMM-PID", {
       this.configError = "NO_STOPS"
       return
     }
-    this.config.stops = stops
+    // maxDepartures 0 hides a stop - do not spend requests on it or show its errors
+    this.config.stops = stops.filter(stop => stop.maxDepartures > 0)
+    if (this.config.stops.length === 0) {
+      this.configError = "NO_DEPARTURES"
+      return
+    }
     this.getDepartures()
     this.scheduleUpdates()
   },
@@ -67,7 +77,25 @@ Module.register("MMM-PID", {
       Log.warn(`${this.name}: updateInterval ${this.config.updateInterval} is below the ${MIN_UPDATE_INTERVAL} ms minimum, clamping`)
       return MIN_UPDATE_INTERVAL
     }
+    if (interval > MAX_UPDATE_INTERVAL) {
+      Log.warn(`${this.name}: updateInterval ${this.config.updateInterval} is above the ${MAX_UPDATE_INTERVAL} ms maximum, clamping`)
+      return MAX_UPDATE_INTERVAL
+    }
     return interval
+  },
+
+  sanitizedMinutesAfter: function () {
+    // parseFloat, not Number - null and "" would otherwise turn into 0
+    const minutes = Math.floor(Number.parseFloat(this.config.minutesAfter))
+    if (!Number.isFinite(minutes) || minutes < 0) {
+      Log.warn(`${this.name}: minutesAfter is not a positive number, falling back to ${this.defaults.minutesAfter}`)
+      return this.defaults.minutesAfter
+    }
+    if (minutes > MAX_MINUTES_AFTER) {
+      Log.warn(`${this.name}: minutesAfter ${this.config.minutesAfter} is above the API maximum of ${MAX_MINUTES_AFTER}, clamping`)
+      return MAX_MINUTES_AFTER
+    }
+    return minutes
   },
 
   sanitizedDepartureTime: function () {
@@ -91,7 +119,7 @@ Module.register("MMM-PID", {
     return stops
   },
 
-  // Guards the slice() in getDom() - 0 hides the stop on purpose, anything below it is a config mistake
+  // 0 hides the stop on purpose, anything below it is a config mistake
   sanitizedMaxDepartures: function (stop) {
     if (stop.maxDepartures === undefined || stop.maxDepartures === null) {
       return DEFAULT_MAX_DEPARTURES
@@ -147,9 +175,11 @@ Module.register("MMM-PID", {
   },
 
   getTranslations: function () {
+    // MagicMirror falls back to the first entry for languages missing here
     return {
-      cs: "translations/cs.json",
-      en: "translations/en.json"
+      "en": "translations/en.json",
+      "cs": "translations/cs.json",
+      "cs-cz": "translations/cs.json"
     }
   },
 
@@ -190,9 +220,9 @@ Module.register("MMM-PID", {
       }
       this.updateDom()
     } else if (notification === "FETCH_ERROR") {
-      if (payload.status === 401 || payload.status === 403) {
+      if (payload.status === 401 || payload.status === 403 || payload.invalidKey) {
         // The key is shared by every stop, so retrying cannot help - stop polling.
-        this.authError = this.translate("AUTH_ERROR", { status: payload.status })
+        this.authError = payload.invalidKey ? this.translate("INVALID_API_KEY") : this.translate("AUTH_ERROR", { status: payload.status })
         this.stopUpdates()
       } else if (payload.status === 404) {
         this.errors[payload.aswIds] = this.translate("STOP_NOT_FOUND", { aswIds: payload.aswIds })
@@ -246,28 +276,24 @@ Module.register("MMM-PID", {
     wrapper.className = "pid-departures"
 
     if (this.configError) {
-      wrapper.textContent = this.translate(this.configError)
-      wrapper.className = "dimmed light small"
+      wrapper.appendChild(this.renderMessage(this.translate(this.configError)))
       return wrapper
     }
 
     if (this.authError) {
-      wrapper.textContent = this.authError
-      wrapper.className = "dimmed light small"
+      wrapper.appendChild(this.renderMessage(this.authError))
       return wrapper
     }
 
     // No reply at all (helper down, socket lost) - unlike a failed fetch nothing ever reports it
     const silent = stop => this.unanswered[stop.aswIds] > STALE_AFTER_INTERVALS
     if (this.config.stops.every(silent)) {
-      wrapper.textContent = this.translate("NO_RESPONSE")
-      wrapper.className = "dimmed light small"
+      wrapper.appendChild(this.renderMessage(this.translate("NO_RESPONSE")))
       return wrapper
     }
 
     if (Object.keys(this.departures).length === 0 && Object.keys(this.errors).length === 0) {
-      wrapper.textContent = this.translate("LOADING")
-      wrapper.className = "dimmed light small"
+      wrapper.appendChild(this.renderMessage(this.translate("LOADING")))
       return wrapper
     }
 
@@ -277,20 +303,14 @@ Module.register("MMM-PID", {
 
     this.config.stops.forEach((stop) => {
       if (silent(stop)) {
-        const silentDiv = document.createElement("div")
-        silentDiv.className = "dimmed light small"
-        silentDiv.textContent = this.translate("NO_RESPONSE")
-        wrapper.appendChild(silentDiv)
+        wrapper.appendChild(this.renderMessage(this.translate("NO_RESPONSE")))
         somethingRendered = true
         return
       }
 
       // Timestamps are absolute, so the last good board outlives a transient failure
       if (this.errors[stop.aswIds] && !(this.fetchedAt[stop.aswIds] > staleBefore)) {
-        const errorDiv = document.createElement("div")
-        errorDiv.className = "dimmed light small"
-        errorDiv.textContent = this.errors[stop.aswIds]
-        wrapper.appendChild(errorDiv)
+        wrapper.appendChild(this.renderMessage(this.errors[stop.aswIds]))
         somethingRendered = true
         return
       }
@@ -317,11 +337,18 @@ Module.register("MMM-PID", {
     })
 
     if (!somethingRendered) {
-      wrapper.textContent = this.translate("NO_DEPARTURES")
-      wrapper.className = "dimmed light small"
+      wrapper.appendChild(this.renderMessage(this.translate("NO_DEPARTURES")))
     }
 
     return wrapper
+  },
+
+  // Always inside .pid-departures - a bare message would resize the whole region
+  renderMessage: function (text) {
+    const message = document.createElement("div")
+    message.className = "dimmed light small"
+    message.textContent = text
+    return message
   },
 
   renderStop: function (stop, stopData, departures) {
