@@ -3,6 +3,9 @@ const NodeHelper = require("node_helper")
 // MagicMirror expands **SECRET_x** anywhere in a payload - an API key is always longer than this, real values never are
 const MAX_FIELD_LENGTH = 64
 
+// An object would stringify to "[object Object]" and hide an expanded key from the length check
+const isSafeField = field => ["string", "number"].includes(typeof field) && String(field).length <= MAX_FIELD_LENGTH
+
 module.exports = NodeHelper.create({
   start: function () {
     console.log("Starting node helper for: " + this.name)
@@ -11,7 +14,7 @@ module.exports = NodeHelper.create({
   socketNotificationReceived: function (notification, payload) {
     if (notification === "GET_DEPARTURES" && payload) {
       // These fields are echoed to every client or logged, so a crafted request could read the key back
-      if ([payload.identifier, payload.aswIds, payload.minutesAfter].some(field => String(field).length > MAX_FIELD_LENGTH)) {
+      if (![payload.identifier, payload.aswIds, payload.minutesAfter].every(isSafeField)) {
         return
       }
       this.getData(payload)
