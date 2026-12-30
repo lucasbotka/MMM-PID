@@ -10,5 +10,7 @@
   "STOP_NOT_FOUND": "Stop {aswIds} not found. Check the aswIds in your configuration.",
   "DELAY": "+{minutes}",
   "MINUTES": "min",
+  "STOP_NO_DEPARTURES": "No departures",
+  "PLATFORMS": "Platf. {platforms}:",
   "NO_DEPARTURES": "No departures matching your criteria."
 }

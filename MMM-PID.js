@@ -16,6 +16,8 @@ const DEFAULT_MAX_DEPARTURES = 5
 const RENDER_INTERVAL = 20000
 // A stop falls back to an error once its data is this many update intervals old or this many polls went unanswered
 const STALE_AFTER_INTERVALS = 3
+// Keeps notices from pushing other modules off the mirror - the API sends the most severe ones first
+const MAX_INFOTEXTS = 2
 const DEPARTURE_TIME_MODES = ["predicted", "scheduled"]
 // Pinned to Prague - a mirror running in UTC (e.g. Docker) would otherwise shift every departure time
 const TIME_FORMAT = new Intl.DateTimeFormat("cs-CZ", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Prague" })
@@ -36,6 +38,7 @@ Module.register("MMM-PID", {
     showIcons: true,
     showWheelchairIcon: false,
     showAirConditionedIcon: false,
+    showInfotexts: true,
   },
 
   start: function () {
@@ -246,7 +249,50 @@ Module.register("MMM-PID", {
     if (departures.length < raw.length) {
       Log.warn(`${this.name}: dropped ${raw.length - departures.length} malformed departures`)
     }
-    return { stops: Array.isArray(data.stops) ? data.stops.filter(s => s && s.stop_name) : [], departures }
+    const stops = Array.isArray(data.stops) ? data.stops.filter(s => s && s.stop_name) : []
+    return { stops, departures, infotexts: this.sanitizeInfotexts(data.infotexts, stops) }
+  },
+
+  sanitizeInfotexts: function (raw, stops) {
+    const isText = text => typeof text === "string" && text.trim() !== ""
+    // Same rule as the module's own texts - anything but Czech gets English
+    const czech = /^cs\b/i.test(globalThis.config?.language ?? "")
+    return (Array.isArray(raw) ? raw : [])
+      .filter(i => i && isText(i.text))
+      .map(i => ({
+        text: (!czech && isText(i.text_en) ? i.text_en : i.text).trim(),
+        platforms: this.affectedPlatforms(i.related_stops, stops),
+        validTo: Date.parse(i.valid_to),
+      }))
+  },
+
+  // Whole-node query: a notice may cover only some platforms, "this stop is closed" would then read as the entire node
+  affectedPlatforms: function (relatedStops, stops) {
+    const related = new Set(Array.isArray(relatedStops) ? relatedStops : [])
+    const platforms = stops.filter(s => s.platform_code)
+    // One platform can be listed under several stop IDs
+    const key = s => `${s.stop_name}/${s.platform_code}`
+    const affected = platforms.filter(s => related.has(s.stop_id))
+    const affectedKeys = new Set(affected.map(key))
+    if (platforms.every(s => affectedKeys.has(key(s)))) {
+      return ""
+    }
+    const codes = [...new Set(affected.map(s => String(s.platform_code)))].sort((a, b) => a.localeCompare(b, "en", { numeric: true }))
+    return this.joinPlatforms(codes)
+  },
+
+  // ["11", "13", "14", "15"] -> "11, 13–15"
+  joinPlatforms: function (codes) {
+    const runs = []
+    codes.forEach((code) => {
+      const run = runs.at(-1)
+      if (run && /^\d+$/.test(code) && Number(code) === Number(run.at(-1)) + 1) {
+        run.push(code)
+      } else {
+        runs.push([code])
+      }
+    })
+    return runs.map(run => run.length > 2 ? `${run[0]}–${run.at(-1)}` : run.join(", ")).join(", ")
   },
 
   getIconForRouteType: function (routeType) {
@@ -329,9 +375,12 @@ Module.register("MMM-PID", {
 
         filteredDepartures = filteredDepartures.slice(0, stop.maxDepartures)
 
-        if (filteredDepartures.length > 0) {
+        // Shown even with every departure filtered out - the notice is often the reason they are missing
+        const infotexts = this.config.showInfotexts ? stopData.infotexts.filter(i => !(i.validTo < now)).slice(0, MAX_INFOTEXTS) : []
+
+        if (filteredDepartures.length > 0 || infotexts.length > 0) {
           somethingRendered = true
-          wrapper.appendChild(this.renderStop(stop, stopData, filteredDepartures))
+          wrapper.appendChild(this.renderStop(stop, stopData, filteredDepartures, infotexts))
         }
       }
     })
@@ -351,27 +400,56 @@ Module.register("MMM-PID", {
     return message
   },
 
-  renderStop: function (stop, stopData, departures) {
+  renderStop: function (stop, stopData, departures, infotexts) {
     const stopWrapper = document.createElement("div")
     stopWrapper.className = "pid-stop"
 
     const stopName = document.createElement("div")
     stopName.className = "pid-stop-name"
     // One mode icon per stop - on a single platform every departure shares it
-    if (this.config.showIcons) {
-      const icon = document.createElement("i")
-      icon.className = this.getIconForRouteType(departures[0].route.type)
-      stopName.appendChild(icon)
+    const iconSource = departures[0] ?? stopData.departures[0]
+    if (this.config.showIcons && iconSource) {
+      stopName.appendChild(this.createIcon(this.getIconForRouteType(iconSource.route.type)))
     }
     // GTFS names are heavily abbreviated - customName lets the user override them, blank falls back to the API
     const customName = typeof stop.customName === "string" ? stop.customName.trim() : ""
     stopName.appendChild(document.createTextNode(customName || (stopData.stops.length > 0 ? stopData.stops[0].stop_name : stop.aswIds)))
     stopWrapper.appendChild(stopName)
 
+    infotexts.forEach((infotext) => {
+      stopWrapper.appendChild(this.renderInfotext(infotext))
+    })
+
     departures.forEach((departure) => {
       stopWrapper.appendChild(this.renderDeparture(departure))
     })
+
+    if (departures.length === 0) {
+      const empty = document.createElement("div")
+      empty.className = "pid-stop-empty"
+      empty.textContent = this.translate("STOP_NO_DEPARTURES")
+      stopWrapper.appendChild(empty)
+    }
     return stopWrapper
+  },
+
+  renderInfotext: function (infotext) {
+    const row = document.createElement("div")
+    row.className = "pid-infotext"
+    row.appendChild(this.createIcon("fas fa-triangle-exclamation"))
+
+    const text = document.createElement("div")
+    text.className = "pid-infotext-text"
+    if (infotext.platforms) {
+      const platforms = document.createElement("span")
+      platforms.className = "pid-infotext-platforms"
+      platforms.textContent = this.translate("PLATFORMS", { platforms: infotext.platforms })
+      text.appendChild(platforms)
+      text.appendChild(document.createTextNode(" "))
+    }
+    text.appendChild(document.createTextNode(infotext.text))
+    row.appendChild(text)
+    return row
   },
 
   renderDeparture: function (departure) {
