@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - A crafted request could still get around the 1.2.0 protection and read back an API key stored in a `SECRET_` variable. Such requests are now ignored.
+- Carons and accents on capital letters in destination names are no longer cut off ("Českomoravská" looked like "Ceskomoravská").
 
 ## [1.2.0] - 2026-12-28
 
