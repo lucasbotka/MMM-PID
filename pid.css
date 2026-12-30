@@ -137,3 +137,43 @@
     font-weight: 400;
     color: #7a7a7a;
 }
+
+.pid-infotext,
+.pid-stop-empty {
+    padding: calc(5em / 15) 0;
+    border-top: 1px solid #1c1c1c;
+    line-height: 1.3;
+}
+
+.pid-infotext {
+    display: flex;
+    gap: calc(8em / 15);
+    color: #c4c4c4;
+}
+
+/* Line height matches the first line of the text (1.3 * 15px) in the icon's own 12px font */
+.pid-infotext .fas {
+    flex: none;
+    font-size: calc(12em / 15);
+    line-height: calc(19.5em / 12);
+    color: #e8b04a;
+}
+
+/* Cut after four lines - a long notice must not push other modules off the mirror */
+.pid-infotext-text {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 4;
+    min-width: 0;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+}
+
+.pid-infotext-platforms {
+    font-weight: 700;
+    color: #fff;
+}
+
+.pid-stop-empty {
+    color: #7a7a7a;
+}

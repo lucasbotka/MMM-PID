@@ -10,5 +10,7 @@
   "STOP_NOT_FOUND": "Zastávka {aswIds} nebyla nalezena. Zkontrolujte aswIds v konfiguraci.",
   "DELAY": "+{minutes}",
   "MINUTES": "min",
+  "STOP_NO_DEPARTURES": "Žádné odjezdy",
+  "PLATFORMS": "Nást. {platforms}:",
   "NO_DEPARTURES": "Žádné odjezdy neodpovídají vašim kritériím."
 }

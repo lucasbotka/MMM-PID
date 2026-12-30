@@ -70,7 +70,8 @@ In order to display departure boards for specific stops, you need to find their 
 				departureTime: "predicted",
 				showIcons: true,
 				showWheelchairIcon: false,
-				showAirConditionedIcon: false
+				showAirConditionedIcon: false,
+				showInfotexts: true
 			}
 		},
 ```
@@ -86,6 +87,7 @@ Option|Description
 `showIcons`| Show a transport type icon next to each stop name (default: `true`)
 `showWheelchairIcon`| Show a wheelchair icon after the destination of accessible trips (default: `false`)
 `showAirConditionedIcon`| Show a snowflake icon after the destination of air-conditioned trips (default: `false`)
+`showInfotexts`| Show PID service notices (closures, route changes) under the name of the stop they concern. See [Service notices](#service-notices) (default: `true`)
 
 Each object in the `stops` array supports the following options:
 
@@ -128,6 +130,18 @@ The countdown is always the real expected time until departure, with the delay i
 `"scheduled"`|`21:49  2 min  +1`|Timetable says 21:49, the trip is 1 minute late, so it leaves around 21:50
 
 Trips without live vehicle tracking show the timetable time in both modes and no delay.
+
+### Service notices
+
+When PID publishes a notice for one of your stops, it appears under the stop name with a yellow warning triangle, for example "Today there is no service here from 4:30 until 7:00". Notices come with the departures, so they cost no extra API requests.
+
+- A notice is shown even when the stop has no departures to list, or when `allowed_routes` filters all of them out - it is often the reason they are missing. It may therefore concern a line you don't follow: the API only says which stop a notice belongs to, not which line.
+- If your `aswIds` covers a whole node (`897`) and the notice only some of its platforms, their numbers come first: "Platf. 11, 13–17: ...".
+- At most two notices per stop are shown, each cut after four lines.
+- Mirrors set to Czech get the Czech text, others the English one if PID provides it.
+- Only notices tied to a stop are available. Incidents reported for a whole line, such as a broken-down train, are not shown.
+
+Set `showInfotexts: false` to turn them off.
 
 ## Styling
 

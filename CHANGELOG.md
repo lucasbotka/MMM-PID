@@ -6,6 +6,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- PID service notices (closures, route changes) are now shown under the name of the stop they concern, even when no departures are left to list. No extra API requests. Turn them off with the new `showInfotexts: false` option.
+
 ### Fixed
 
 - A crafted request could still get around the 1.2.0 protection and read back an API key stored in a `SECRET_` variable. Such requests are now ignored.
