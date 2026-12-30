@@ -5,9 +5,11 @@
 *MMM-PID* is a module for [MagicMirror²](https://github.com/MagicMirrorOrg/MagicMirror) that displays real-time departure boards for public transport stops within the [PID](https://pid.cz/) system. Using the free Golemio API, it shows departure times, including any current delays, for Prague and the surrounding region in the Czech Republic.
 
 
-## Screenshot
+## Screenshots
 
-![Example of MMM-PID](./pid_module_screenshot.png)
+Departures|With a service notice
+:---:|:---:
+![Departure board with three stops, two departures are delayed](./pid_module_screenshot.png)|![Departure board with a service notice under one of the stops](./pid_module_notices.png)
 
 ## Installation
 
