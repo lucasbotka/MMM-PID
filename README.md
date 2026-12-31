@@ -13,6 +13,8 @@ Departures|With a service notice
 
 ## Installation
 
+Requires MagicMirror² 2.25 (October 2023) or newer. Tested with 2.25, 2.34 and 2.38 - the other versions in between should work too, but older ones are not guaranteed.
+
 Go to the modules directory and clone the repository:
 
 ```bash
@@ -138,7 +140,8 @@ Trips without live vehicle tracking show the timetable time in both modes and no
 When PID publishes a notice for one of your stops, it appears under the stop name with a yellow warning triangle, for example "Today there is no service here from 4:30 until 7:00". Notices come with the departures, so they cost no extra API requests.
 
 - A notice is shown even when the stop has no departures to list, or when `allowed_routes` filters all of them out - it is often the reason they are missing. It may therefore concern a line you don't follow: the API only says which stop a notice belongs to, not which line.
-- If your `aswIds` covers a whole node (`897`) and the notice only some of its platforms, their numbers come first: "Platf. 11, 13–17: ...".
+- If your `aswIds` covers a whole node (`897`) and the notice only some of its platforms, their numbers come first: "Platf. 11, 13–17: ...". When the node contains several stops, their names are added: "Praha-Vysočany (1): ...". Platforms without a number, mostly metro, read as "Muzeum (part): ...".
+- When several entries in `stops` share one `aswIds`, only the first one shows the notice. The others stay hidden while they have no departures.
 - At most two notices per stop are shown, each cut after four lines.
 - Mirrors set to Czech get the Czech text, others the English one if PID provides it.
 - Only notices tied to a stop are available. Incidents reported for a whole line, such as a broken-down train, are not shown.

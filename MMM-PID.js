@@ -18,6 +18,8 @@ const RENDER_INTERVAL = 20000
 const STALE_AFTER_INTERVALS = 3
 // Keeps notices from pushing other modules off the mirror - the API sends the most severe ones first
 const MAX_INFOTEXTS = 2
+// Hlavní nádraží has over 20 platforms - listing them all would push the notice itself past its line limit
+const MAX_PLATFORMS = 10
 const DEPARTURE_TIME_MODES = ["predicted", "scheduled"]
 // Pinned to Prague - a mirror running in UTC (e.g. Docker) would otherwise shift every departure time
 const TIME_FORMAT = new Intl.DateTimeFormat("cs-CZ", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Prague" })
@@ -163,7 +165,8 @@ Module.register("MMM-PID", {
     this.stopUpdates()
     // show() fires resume() even on a module that was never hidden - refetch only stale data
     const age = Date.now() - this.lastFetch
-    if (age >= this.config.updateInterval) {
+    // Negative after the system clock was set back - waiting it out could take hours
+    if (age < 0 || age >= this.config.updateInterval) {
       this.getDepartures()
       this.scheduleUpdates()
     } else {
@@ -256,35 +259,51 @@ Module.register("MMM-PID", {
   sanitizeInfotexts: function (raw, stops) {
     const isText = text => typeof text === "string" && text.trim() !== ""
     // Same rule as the module's own texts - anything but Czech gets English
-    const czech = /^cs\b/i.test(globalThis.config?.language ?? "")
+    // Bare config, not globalThis.config - MagicMirror up to 2.34 declares it with let, which never lands on globalThis
+    const language = typeof config === "undefined" ? "" : config.language
+    const czech = /^cs\b/i.test(language ?? "")
     return (Array.isArray(raw) ? raw : [])
       .filter(i => i && isText(i.text))
       .map(i => ({
         text: (!czech && isText(i.text_en) ? i.text_en : i.text).trim(),
-        platforms: this.affectedPlatforms(i.related_stops, stops),
+        scope: this.infotextScope(i.related_stops, stops),
         validTo: Date.parse(i.valid_to),
       }))
   },
 
   // Whole-node query: a notice may cover only some platforms, "this stop is closed" would then read as the entire node
-  affectedPlatforms: function (relatedStops, stops) {
+  infotextScope: function (relatedStops, stops) {
     const related = new Set(Array.isArray(relatedStops) ? relatedStops : [])
-    const platforms = stops.filter(s => s.platform_code)
-    // One platform can be listed under several stop IDs
-    const key = s => `${s.stop_name}/${s.platform_code}`
-    const affected = platforms.filter(s => related.has(s.stop_id))
+    // Railway stations list an extra code-less post (U474Z301) next to their platforms - it stands for the whole station
+    const isPost = s => !s.platform_code && s.parent_station && stops.some(o => o.platform_code && o.parent_station === s.parent_station)
+    const stations = new Set(stops.filter(s => related.has(s.stop_id) && isPost(s)).map(s => s.parent_station))
+    const platforms = stops.filter(s => !isPost(s))
+    const affected = platforms.filter(s => related.has(s.stop_id) || stations.has(s.parent_station))
+
+    // One platform can be listed under several stop IDs, metro platforms often have no code at all
+    const key = s => s.platform_code ? `${s.stop_name}/${s.platform_code}` : s.stop_id
     const affectedKeys = new Set(affected.map(key))
-    if (platforms.every(s => affectedKeys.has(key(s)))) {
+    const isCovered = s => affectedKeys.has(key(s))
+    if (affected.length === 0 || platforms.every(isCovered)) {
       return ""
     }
-    const codes = [...new Set(affected.map(s => String(s.platform_code)))].sort((a, b) => a.localeCompare(b, "en", { numeric: true }))
-    return this.joinPlatforms(codes)
+
+    if (platforms.every(s => s.stop_name === platforms[0].stop_name) && affected.some(s => s.platform_code)) {
+      return this.translate("PLATFORMS", { platforms: this.joinPlatforms(affected) })
+    }
+    // Several stops in one node can share platform numbers (train and metro in Vysočany) - name the stop as well
+    const names = [...new Set(affected.map(s => s.stop_name))]
+    return names.map((name) => {
+      const isNamed = s => s.stop_name === name
+      return platforms.filter(isNamed).every(isCovered) ? name : `${name} (${this.joinPlatforms(affected.filter(isNamed)) || this.translate("PARTIAL")})`
+    }).join(", ") + ":"
   },
 
-  // ["11", "13", "14", "15"] -> "11, 13–15"
-  joinPlatforms: function (codes) {
+  // Platforms 15, 11, 13, 14 -> "11, 13–15", a trailing "…" stands for those without a code or over the limit
+  joinPlatforms: function (stops) {
+    const codes = [...new Set(stops.filter(s => s.platform_code).map(s => String(s.platform_code)))]
     const runs = []
-    codes.forEach((code) => {
+    codes.sort((a, b) => a.localeCompare(b, "en", { numeric: true })).forEach((code) => {
       const run = runs.at(-1)
       if (run && /^\d+$/.test(code) && Number(code) === Number(run.at(-1)) + 1) {
         run.push(code)
@@ -292,7 +311,11 @@ Module.register("MMM-PID", {
         runs.push([code])
       }
     })
-    return runs.map(run => run.length > 2 ? `${run[0]}–${run.at(-1)}` : run.join(", ")).join(", ")
+    const labels = runs.map(run => run.length > 2 ? `${run[0]}–${run.at(-1)}` : run.join(", "))
+    if (labels.length > MAX_PLATFORMS || (labels.length > 0 && stops.some(s => !s.platform_code))) {
+      labels.splice(MAX_PLATFORMS, Infinity, "…")
+    }
+    return labels.join(", ")
   },
 
   getIconForRouteType: function (routeType) {
@@ -346,6 +369,7 @@ Module.register("MMM-PID", {
     let somethingRendered = false
     const now = Date.now()
     const staleBefore = now - STALE_AFTER_INTERVALS * this.config.updateInterval
+    const noticed = new Set()
 
     this.config.stops.forEach((stop) => {
       if (silent(stop)) {
@@ -376,7 +400,11 @@ Module.register("MMM-PID", {
         filteredDepartures = filteredDepartures.slice(0, stop.maxDepartures)
 
         // Shown even with every departure filtered out - the notice is often the reason they are missing
-        const infotexts = this.config.showInfotexts ? stopData.infotexts.filter(i => !(i.validTo < now)).slice(0, MAX_INFOTEXTS) : []
+        // Entries sharing an aswIds share the notices too - only the first one shows them
+        const infotexts = this.config.showInfotexts && !noticed.has(stop.aswIds)
+          ? stopData.infotexts.filter(i => !(i.validTo < now)).slice(0, MAX_INFOTEXTS)
+          : []
+        noticed.add(stop.aswIds)
 
         if (filteredDepartures.length > 0 || infotexts.length > 0) {
           somethingRendered = true
@@ -440,11 +468,11 @@ Module.register("MMM-PID", {
 
     const text = document.createElement("div")
     text.className = "pid-infotext-text"
-    if (infotext.platforms) {
-      const platforms = document.createElement("span")
-      platforms.className = "pid-infotext-platforms"
-      platforms.textContent = this.translate("PLATFORMS", { platforms: infotext.platforms })
-      text.appendChild(platforms)
+    if (infotext.scope) {
+      const scope = document.createElement("span")
+      scope.className = "pid-infotext-platforms"
+      scope.textContent = infotext.scope
+      text.appendChild(scope)
       text.appendChild(document.createTextNode(" "))
     }
     text.appendChild(document.createTextNode(infotext.text))

@@ -12,5 +12,6 @@
   "MINUTES": "min",
   "STOP_NO_DEPARTURES": "No departures",
   "PLATFORMS": "Platf. {platforms}:",
+  "PARTIAL": "part",
   "NO_DEPARTURES": "No departures matching your criteria."
 }

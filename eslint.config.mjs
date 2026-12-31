@@ -19,6 +19,7 @@ export default defineConfig([
         ...globals.node,
         Log: "readonly",
         Module: "readonly",
+        config: "readonly",
       },
     },
     plugins: { js, stylistic },
