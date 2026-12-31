@@ -6,6 +6,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- README: the module requires MagicMirror 2.25 or newer.
+
+### Fixed
+
+- Mirrors set to Czech no longer get service notices in English on MagicMirror 2.34 and older.
+- A service notice that concerns only part of a whole-node stop no longer reads as if the entire node were affected. At Můstek, a closed tram stop looked like a closed metro station.
+- In nodes with several stops, a service notice now names the stop as well as the platform. In Vysočany, both the railway and the metro station have a platform 1.
+- Two entries in `stops` with the same `aswIds` no longer show the same service notice twice.
+- When the system clock is set back while the module is hidden, departures are refreshed right after it is shown again. The next refresh used to wait for as long as the clock had moved.
+
 ## [1.3.0] - 2026-12-31
 
 ### Added

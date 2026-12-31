@@ -12,5 +12,6 @@
   "MINUTES": "min",
   "STOP_NO_DEPARTURES": "Žádné odjezdy",
   "PLATFORMS": "Nást. {platforms}:",
+  "PARTIAL": "část",
   "NO_DEPARTURES": "Žádné odjezdy neodpovídají vašim kritériím."
 }
