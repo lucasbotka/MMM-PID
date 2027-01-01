@@ -13,7 +13,7 @@ Departures|With a service notice
 
 ## Installation
 
-Requires MagicMirror² 2.25 (October 2023) or newer. Tested with 2.25, 2.34 and 2.38 - the other versions in between should work too, but older ones are not guaranteed.
+Requires MagicMirror² 2.25 or newer. If your weather forecast is misaligned, that is a bug in MagicMirror² 2.38.0, not in this module - update to 2.39.0 to fix it.
 
 Go to the modules directory and clone the repository:
 
@@ -165,15 +165,6 @@ Add these to `config/custom.css` in your MagicMirror folder.
 ```css
 .pid-departures::before {
   content: none;
-}
-```
-
-**Weather forecast sticks to the left (MagicMirror 2.38.0 only).** In a right region, the forecast doesn't line up with the other modules. This is a bug in MagicMirror 2.38.0, already fixed in its development version. Until you update, add the following. You can remove it afterwards:
-
-```css
-.region.right .weather .weather-forecast,
-.region.right .weather .weather-hourly {
-  margin-left: auto;
 }
 ```
 

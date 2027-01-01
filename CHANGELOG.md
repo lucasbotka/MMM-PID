@@ -6,6 +6,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- README: removed the weather forecast workaround. MagicMirror 2.39.0 fixes the bug, so you can delete it from your `custom.css` after updating.
+
 ## [1.3.1] - 2026-12-31
 
 ### Changed
